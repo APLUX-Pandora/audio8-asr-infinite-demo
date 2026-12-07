@@ -10,7 +10,7 @@ readme = "README.md"
 requires-python = ">=3.10,<3.13"
 license = "Apache-2.0 AND LicenseRef-Pandora-Model-SDK"
 license-files = ["python/LICENSE", "lib/LICENSE", "lib/LICENSE.zh-CN.txt", "lib/THIRD_PARTY_NOTICES.txt", "lib/LICENSES/*"]
-dependencies = ["pandora-runtime>=1.0.2,<2", "numpy>=1.22", "scipy>=1.8", "soundfile>=0.12"]
+dependencies = ["pandora-runtime>=1.2.0,<2", "numpy>=1.22", "scipy>=1.8", "soundfile>=0.12"]
 
 [project.urls]
 Repository = "https://github.com/APLUX-Pandora/audio8-asr-infinite-demo"

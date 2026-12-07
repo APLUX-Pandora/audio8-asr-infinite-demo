@@ -34,7 +34,7 @@
 extern "C" {
 #endif
 
-#define A8_VERSION "1.1.1"
+#define A8_VERSION "1.1.2"
 
 #if defined(__GNUC__)
 #define A8_API __attribute__((visibility("default")))
