@@ -972,7 +972,7 @@ $("vadChk").onchange = () => post("/api/vad", { enabled: $("vadChk").checked });
 $("eHz").onchange = () => { eotSel = +$("eHz").value; lsSet("demo.eotSel", eotSel); redrawEot(); };
 $("eTh").onchange = () => { lsSet("demo.eotThr", $("eTh").value); redrawEot(); };
 $("ePara").onchange = () => lsSet("demo.para", $("ePara").checked ? "1" : "0");
-eotSel = +lsGet("demo.eotSel", "2"); $("eTh").value = lsGet("demo.eotThr", "0.6"); $("ePara").checked = lsGet("demo.para", "1") === "1";
+eotSel = +lsGet("demo.eotSel", "0"); $("eTh").value = lsGet("demo.eotThr", "0.5"); $("ePara").checked = lsGet("demo.para", "1") === "1";
 
 
 const es = new EventSource("/api/events");
