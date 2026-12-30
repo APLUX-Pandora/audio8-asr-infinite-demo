@@ -14,22 +14,24 @@ Install this Demo's `.venv` and dependencies using the [main README](../README.m
 
 ```bash
 source .venv/bin/activate
-A8_CLOCK_MS=160 demo/run.sh --models models --port 8765
-# Alternatively, stop the server above before using the same port for 80ms:
-A8_CLOCK_MS=80 demo/run.sh --models models/audio8-80ms --port 8765
+bash demo/run.sh \
+  --model-file models/targets/pnpu/Audio8-ASR-Infinite-Q4_K_M.pnpu \
+  --mmproj-file models/targets/pnpu/mmproj-Audio8-ASR-Infinite-Q8_0.pnpu \
+  --port 8765
 ```
 
 For background operation, use `setsid -f` before the launcher (and put the environment assignment before `setsid`), redirect stdout/stderr and retain the process identity for shutdown. The launcher uses this checkout's `.venv/bin/python`; the documented workflow activates that environment before startup, and the launcher does not fall back to global Python.
 
-Each explicit root directly contains models.json. Without `--models`/`A8_MODELS`, a flat package or unique immediate child of checkout models/ is discovered. Multiple model roots require explicit selection. CLI `--models` overrides `A8_MODELS`; explicit relative paths use the caller's working directory. The service only offers clocks in the selected package; restart with the other root to change variants.
+Both 160 ms (default) and 80 ms clocks are supported from the same loaded `.pnpu` model pair and can be switched from the page without changing files.
 
 Open `http://<device-ip>:8765/` for videos and file uploads. For microphone access, see [Using the page](#using-the-page).
 
 | Environment variable | Default | Meaning |
 |---|---|---|
-| `A8_CLOCK_MS` | the installed one (160 first) | audio clock at start-up: 160 or 80 ms; the page offers the installed clocks only |
+| `A8_CLOCK_MS` | 160 | audio clock at start-up: 160 or 80 ms |
 | `A8_LANG` | en | transcription language at start-up (en / zh); the page follows the selected source language |
-| `A8_MODELS` | automatic discovery | explicit package root; must directly contain models.json; overridden by `--models` |
+| `A8_MODEL_FILE` | `models/targets/pnpu/Audio8-ASR-Infinite-Q4_K_M.pnpu` | encrypted LM `.pnpu` file; overridden by `--model-file` |
+| `A8_MMPROJ_FILE` | `models/targets/pnpu/mmproj-Audio8-ASR-Infinite-Q8_0.pnpu` | encrypted audio encoder `.pnpu` file; overridden by `--mmproj-file` |
 | `AUDIO8_ASR_LIB` | the matched library inside the installed Python SDK | the .so to load |
 
 Requirements: complete the device prerequisites and SDK installation in the
@@ -68,7 +70,7 @@ The **Help** button in the page header opens the same manual on the page.
 | Delete | Deletes the selected upload. Built-in videos are protected. |
 | Player | Controls playback. During video transcription, pause and play also pause and resume transcription. Seeking during a video run keeps the transcript and adds a "jumped to mm:ss" line. |
 | Timestamps | In video mode, each paragraph starts with its video time, e.g. `[42:10]`. Click it to play from there. |
-| Audio clock | The model emits one text token per audio clock: **160 ms** (default, less compute, more headroom) or **80 ms** (text about 0.1 s sooner, twice the compute). Only installed clocks can be chosen. Changing it reloads the models (about 2 s). |
+| Audio clock | The model emits one text token per audio clock: **160 ms** (default, less compute, higher throughput) or **80 ms** (lower latency). Both clocks are supported from the same loaded model. Changing it reloads the models (about 2 s). |
 | Silence gate | On by default: until the first speech of a run, the audio is replaced by silence, so applause or noise before the speaker starts does not produce stray words. After the first speech nothing is changed. |
 | Copy / Export / Clear | Copy the transcript, download it as a text file, or clear the displayed text (a running transcription continues). |
 
@@ -168,7 +170,7 @@ See [media attribution](../docs/MEDIA_ATTRIBUTION.md) for the lecture and the RE
 
 Expand Hotwords, enable the checkbox and enter comma- or newline-separated words/phrases. Default is off and the word list is empty. Changes apply on the next Start or seek, not halfway through the current session. Advanced controls expose top-k and first/continuation boosts. Prefer a short list relevant to the content; ordinary words can be changed incorrectly.
 
-The model package must contain models.json and the matching AIDEM model graphs and ordinary prefix resources. The Python SDK reads the tokenizer path declared in models.json. No separate tokenizer or system ICU installation is required.
+The tokenizer is embedded inside the encrypted `.pnpu` model package; no separate tokenizer file is required.
 See the [Python API](../sdk/PYTHON_API.md)
 for limits and behavior.
 
@@ -199,27 +201,23 @@ the Reload model button appears when the server reports an engine failure.
 
 The repository-root `requirements.txt` installs `./sdk` into this Demo's selected `.venv`.
 Web and Python examples import that installed package, without adding SDK source directories to
-`sys.path`. The installed package includes its matching native library. The launcher still discovers this checkout's `models/` or uses `--models` / `A8_MODELS`.
+`sys.path`. The installed package includes its matching native library. Pass `--model-file` and `--mmproj-file` (or set `A8_MODEL_FILE` / `A8_MMPROJ_FILE`) to point to the downloaded `.pnpu` files.
 Model/runtime setup remains separate; see [Python installation](../sdk/README.md).
 
 ## Silence-gate asset
 
 Silero VAD v5 is bundled at `demo/assets/silero_vad.onnx` with its MIT license. It is independent of the HF model package. The semantic end-of-turn VAD remains part of the Infinite model.
 
-## Root models.json configuration
-
-Common resources and target graphs are resolved from `models.json` version 2. Pass the package root; see [model setup](../docs/MODEL_SETUP.md) and the [package contract](../docs/MODEL_PACKAGE.md). Only models.json format_version 2 with matching AIDEM model graphs and ordinary prefix resources is supported. Match the target to the board and runtime before starting.
-
 ## Startup signals
 
 The Demo application temporarily blocks SIGINT/SIGTERM while constructing its
-Session so shutdown cannot interrupt QNN RPC initialization. Its inference
+Session so shutdown cannot interrupt NPU initialization. Its inference
 workers inherit this application mask; the main thread restores its original mask
 and owns signal handling and cleanup. A pending stop is processed after the model
 owner is assigned. This policy belongs to the executable application; the installed
 Python/C SDK does not alter a developer application's masks or handlers.
 
-### Uploaded media metadata
+## Uploaded media metadata
 
 Each new upload owns a sidecar named after its complete filename, for example
 `cross.mp4.json` and `cross.mov.json`. Concurrent uploads reserve both names

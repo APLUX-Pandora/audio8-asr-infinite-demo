@@ -44,6 +44,14 @@ class ASRUnsupportedError(ASRError):
     pass
 
 
+class InputError(ValueError):
+    """Invalid caller input argument (e.g. unsupported clock_ms or missing file path)."""
+    pass
+
+
+UnsupportedFeatureError = ASRUnsupportedError
+
+
 @dataclass(frozen=True)
 class ASRCapabilities:
     streaming: bool
@@ -56,6 +64,8 @@ class ASRCapabilities:
     streaming_input: bool = True
     streaming_output: bool = True
     batch: bool = False
+    async_init: bool = True
+    load_threads: int = 3
 
 
 @dataclass(frozen=True)

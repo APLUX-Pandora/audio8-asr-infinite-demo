@@ -37,12 +37,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import numpy as np
 from audio_upload import AUDIO_FORMATS, MAX_AUDIO_UPLOAD_BYTES, normalize_audio
-from model_package_check import PackageVerifier
 from pandora_audio8_asr_infinite import (
-    A8Error,
     ASRModel,
     HotwordConfig,
-    resolve_model_dir,
 )
 from reset_policy import ResetPolicy
 from soundfile import SoundFileError
@@ -52,7 +49,10 @@ from vad_worker import OwnedSileroGate
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 
-MODELS = None                         # resolved after argument parsing; --help needs no installed package
+DEFAULT_MODEL_FILE = f"{ROOT}/models/targets/pnpu/Audio8-ASR-Infinite-Q4_K_M.pnpu"
+DEFAULT_MMPROJ_FILE = f"{ROOT}/models/targets/pnpu/mmproj-Audio8-ASR-Infinite-Q8_0.pnpu"
+MODEL_FILE = None                     # resolved after argument parsing; --help needs no installed package
+MMPROJ_FILE = None
 
 MEDIA = f"{HERE}/media"
 UPLOADS = f"{MEDIA}/uploads"
@@ -151,7 +151,7 @@ def duration_s(path):
         out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path],
                              capture_output=True, text=True, timeout=30).stdout.strip()
         return round(float(out), 1)
-    except (ValueError, subprocess.SubprocessError):
+    except (FileNotFoundError, ValueError, subprocess.SubprocessError):
         return None
 
 
@@ -173,11 +173,12 @@ class Session:
         self.hotwords = {"words": [], "top_k": 50, "start_boost": 6.0, "continuation_boost": 8.0}
         self.off_s = 0.0
         self.sys_hist = collections.deque(maxlen=240)      # last 120 s of [t, dram_used_mb], sent to new pages
-        self.package = PackageVerifier(MODELS)
-        self.clocks, self.clock_errors = [], {}
+        self.clocks, self.clock_errors = list(CLOCKS), {}
         self.gate = OwnedSileroGate(SileroGate(os.path.join(HERE, "assets", "silero_vad.onnx")))
-        requested_clock = os.environ.get("A8_CLOCK_MS")
-        self.clock = None
+        requested_clock = os.environ.get("A8_CLOCK_MS", "160")
+        if requested_clock not in CLOCKS:
+            raise ValueError('A8_CLOCK_MS must be "80" or "160"')
+        self.clock = requested_clock
         self.lang = os.environ.get("A8_LANG", "en")
         if self.lang not in LANGS:
             raise ValueError('A8_LANG must be "zh" or "en"')
@@ -189,10 +190,8 @@ class Session:
         try:
             self.load_engine()
             self.clock = str(self.model.info["clock_ms"])
-            self.clocks = [self.clock]
-            self.clock_errors = {clock: "audio clock is not installed" for clock in CLOCKS if clock != self.clock}
-            if requested_clock and requested_clock != self.clock:
-                print(f"[demo] the {requested_clock} ms clock is not installed, using {self.clock} ms", flush=True)
+            self.clocks = list(CLOCKS)
+            self.clock_errors = {}
             self.worker_thread.start()
             self.sysmon_thread.start()
         except BaseException:
@@ -221,10 +220,10 @@ class Session:
     def load_engine(self):
         t = time.time()
         try:
-            self.model = ASRModel.from_pretrained(MODELS, clock_ms=int(self.clock) if self.clock else None)
+            self.model = ASRModel.from_pretrained(MODEL_FILE, mmproj_file=MMPROJ_FILE, clock_ms=int(self.clock))
             if self.closing.is_set():
                 raise RuntimeError("server is closing")
-            self.asr = self.model.create_stream(sample_rate=16000, language=self.lang)
+            self.asr = self.model.create_stream(sample_rate=16000, language=self.lang, clock_ms=int(self.clock))
         except BaseException:
             self.close_engine()
             raise
@@ -401,16 +400,6 @@ class Session:
                 return "engine is loading"
             if self.engine_error:
                 return "model requires manual reload: " + self.engine_error
-        error = self.package.error(clock)             # verify before scheduling a reload or releasing the old engine
-        with self.lock:
-            if error:
-                self.clock_errors[clock] = error
-                self.clocks = [c for c in self.clocks if c != clock]
-            else:
-                self.clock_errors.pop(clock, None)
-                self.clocks = [c for c in CLOCKS if c in self.clocks or c == clock]
-        if error:
-            return f"the {clock} ms model package is unavailable: {error}"
         with self.lock:
             if self.state == "reload":
                 return "engine is loading"
@@ -529,7 +518,7 @@ class Session:
         try:
             if path is None:
                 raise FileNotFoundError
-            with self.model.transcribe_stream(path, language=self.lang, hotwords=hints) as stream:
+            with self.model.transcribe_stream(path, language=self.lang, hotwords=hints, clock_ms=int(self.clock)) as stream:
                 for update in stream:
                     with self.lock:
                         if self.sid != sid or self.state != "file" or self.closing.is_set():
@@ -592,7 +581,7 @@ class Session:
                     hotwords = dict(self.hotwords)
                 hints = HotwordConfig(tuple(hotwords["words"]), hotwords["top_k"],
                                       hotwords["start_boost"], hotwords["continuation_boost"])
-                options = dict(sample_rate=self.fs, language=self.lang, hotwords=hints)
+                options = dict(sample_rate=self.fs, language=self.lang, hotwords=hints, clock_ms=int(self.clock))
                 self.asr = self.model.create_stream(**options)
                 self.policy = ResetPolicy(self.fs, self.spt, roll_s=self.engine_profile["roll_s"])
                 stream_start, stream_chars = 0, 0
@@ -939,17 +928,26 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    global S, MODELS
+    global S, MODEL_FILE, MMPROJ_FILE
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8765)
-    ap.add_argument("--models", default=os.environ.get("A8_MODELS"),
-                    help="package root containing models.json; default: discover this demo models directory")
+    ap.add_argument("--model-file", default=os.environ.get("A8_MODEL_FILE", DEFAULT_MODEL_FILE),
+                    help="path to encrypted LM .pnpu model file")
+    ap.add_argument("--mmproj-file", default=os.environ.get("A8_MMPROJ_FILE", DEFAULT_MMPROJ_FILE),
+                    help="path to encrypted audio mmproj .pnpu model file")
+    ap.add_argument("--clock-ms", type=int, choices=[80, 160], default=None,
+                    help="initial audio clock in ms (80 or 160; overrides A8_CLOCK_MS)")
     a = ap.parse_args()
-    try:
-        MODELS = resolve_model_dir(a.models, models_root=f"{ROOT}/models")
-    except A8Error as error:
-        ap.error(str(error))
-    print(f"[demo] model package: {MODELS}", flush=True)
+    if a.clock_ms is not None:
+        os.environ["A8_CLOCK_MS"] = str(a.clock_ms)
+    MODEL_FILE = os.path.abspath(a.model_file)
+    MMPROJ_FILE = os.path.abspath(a.mmproj_file)
+    if not os.path.isfile(MODEL_FILE):
+        ap.error(f"missing model file: {MODEL_FILE} (see docs/MODEL_SETUP.md)")
+    if not os.path.isfile(MMPROJ_FILE):
+        ap.error(f"missing mmproj file: {MMPROJ_FILE} (see docs/MODEL_SETUP.md)")
+    print(f"[demo] model: {MODEL_FILE}", flush=True)
+    print(f"[demo] mmproj: {MMPROJ_FILE}", flush=True)
     srv = None
     previous = {}
     stop_requested = False

@@ -34,7 +34,9 @@ extern "C" {
 
 #define PANDORA_RUNTIME_ABI_VERSION 5
 #define PANDORA_RUNTIME_ABI_VERSION_6 6
+#define PANDORA_RUNTIME_ABI_VERSION_7 7
 #define PANDORA_RUNTIME_MAX_CPUS 64
+#define PANDORA_RUNTIME_MAX_DEVICES 16
 
 enum {
     PANDORA_RUNTIME_OK = 0,
@@ -118,6 +120,41 @@ typedef struct {
       PANDORA_CPU_AFFINITY_DEFAULT, 0, NULL, \
       PANDORA_QNN_BURST, PANDORA_PRIORITY_NORMAL, 0, 0 }
 
+/* ABI 7 config: adds explicit multi-NPU device_ids for PNPU cooperative multi-NPU acceleration
+ * (e.g. [0, 1] on QCS9075/IQ9). When device_count == 0 (and device_ids == NULL), a single NPU
+ * selected by device_id is used (default: 0). When device_count > 0 (1..PANDORA_RUNTIME_MAX_DEVICES),
+ * device_ids must be non-NULL with unique IDs; device_id is normalized to the lowest requested ID. */
+typedef struct {
+    uint32_t struct_size;            /* sizeof(pandora_runtime_config_v7_t) */
+    uint32_t abi_version;            /* PANDORA_RUNTIME_ABI_VERSION_7 */
+    uint32_t cpu_affinity;           /* PANDORA_CPU_AFFINITY_* */
+    uint32_t cpu_count;              /* LIST: 1..PANDORA_RUNTIME_MAX_CPUS; DEFAULT: 0 */
+    const uint32_t *cpu_ids;         /* LIST: CPU IDs 0..63, duplicates rejected; DEFAULT: NULL */
+    uint32_t audio_cpu_affinity;     /* PANDORA_CPU_AFFINITY_* (DEFAULT = inherit cpu_affinity) */
+    uint32_t audio_cpu_count;        /* LIST: 1..PANDORA_RUNTIME_MAX_CPUS; DEFAULT: 0 */
+    const uint32_t *audio_cpu_ids;   /* LIST: CPU IDs 0..63, duplicates rejected; DEFAULT: NULL */
+    uint32_t video_cpu_affinity;     /* PANDORA_CPU_AFFINITY_* (DEFAULT = inherit cpu_affinity) */
+    uint32_t video_cpu_count;        /* LIST: 1..PANDORA_RUNTIME_MAX_CPUS; DEFAULT: 0 */
+    const uint32_t *video_cpu_ids;   /* LIST: CPU IDs 0..63, duplicates rejected; DEFAULT: NULL */
+    uint32_t vision_cpu_affinity;    /* PANDORA_CPU_AFFINITY_* (DEFAULT = inherit cpu_affinity) */
+    uint32_t vision_cpu_count;       /* LIST: 1..PANDORA_RUNTIME_MAX_CPUS; DEFAULT: 0 */
+    const uint32_t *vision_cpu_ids;  /* LIST: CPU IDs 0..63, duplicates rejected; DEFAULT: NULL */
+    uint32_t performance_mode;       /* PANDORA_QNN_* */
+    uint32_t priority;               /* PANDORA_PRIORITY_* */
+    uint32_t device_id;              /* primary NPU device (used when device_count == 0) */
+    uint32_t device_count;           /* 0 -> use device_id; 1..PANDORA_RUNTIME_MAX_DEVICES -> use device_ids */
+    const uint32_t *device_ids;      /* unique NPU IDs when device_count > 0; NULL when device_count == 0 */
+    uint32_t reserved;               /* 0 */
+} pandora_runtime_config_v7_t;
+
+#define PANDORA_RUNTIME_CONFIG_V7_INIT \
+    { sizeof(pandora_runtime_config_v7_t), PANDORA_RUNTIME_ABI_VERSION_7, \
+      PANDORA_CPU_AFFINITY_DEFAULT, 0, NULL, \
+      PANDORA_CPU_AFFINITY_DEFAULT, 0, NULL, \
+      PANDORA_CPU_AFFINITY_DEFAULT, 0, NULL, \
+      PANDORA_CPU_AFFINITY_DEFAULT, 0, NULL, \
+      PANDORA_QNN_BURST, PANDORA_PRIORITY_NORMAL, 0, 0, NULL, 0 }
+
 /* Read-only snapshot of the settings submitted to the backend (ABI 5). */
 typedef struct {
     uint32_t struct_size;            /* caller sets sizeof(pandora_runtime_status_t) */
@@ -164,6 +201,37 @@ typedef struct {
     uint32_t reserved;
 } pandora_runtime_status_v6_t;
 
+/* Read-only snapshot including per-modality CPU affinities and multi-NPU device_ids (ABI 7). */
+typedef struct {
+    uint32_t struct_size;            /* caller sets sizeof(pandora_runtime_status_v7_t) */
+    uint32_t abi_version;            /* caller sets PANDORA_RUNTIME_ABI_VERSION_7 */
+    int32_t soc_id;                  /* /sys/devices/soc0/soc_id, or -1 when unreadable */
+    uint32_t cpu_affinity;           /* requested PANDORA_CPU_AFFINITY_* */
+    uint32_t cpu_count;              /* CPUs in cpu_mask */
+    uint32_t cpu_ids[PANDORA_RUNTIME_MAX_CPUS]; /* ascending; first cpu_count are valid */
+    uint64_t cpu_mask;               /* submitted mask, e.g. 0xe0 */
+    uint32_t audio_cpu_affinity;     /* requested PANDORA_CPU_AFFINITY_* */
+    uint32_t audio_cpu_count;        /* CPUs in audio_cpu_mask */
+    uint32_t audio_cpu_ids[PANDORA_RUNTIME_MAX_CPUS]; /* ascending */
+    uint64_t audio_cpu_mask;         /* resolved mask (equals cpu_mask when DEFAULT) */
+    uint32_t video_cpu_affinity;     /* requested PANDORA_CPU_AFFINITY_* */
+    uint32_t video_cpu_count;        /* CPUs in video_cpu_mask */
+    uint32_t video_cpu_ids[PANDORA_RUNTIME_MAX_CPUS]; /* ascending */
+    uint64_t video_cpu_mask;         /* resolved mask (equals cpu_mask when DEFAULT) */
+    uint32_t vision_cpu_affinity;    /* requested PANDORA_CPU_AFFINITY_* */
+    uint32_t vision_cpu_count;       /* CPUs in vision_cpu_mask */
+    uint32_t vision_cpu_ids[PANDORA_RUNTIME_MAX_CPUS]; /* ascending */
+    uint64_t vision_cpu_mask;        /* resolved mask (equals cpu_mask when DEFAULT) */
+    uint32_t performance_mode;
+    uint32_t priority;
+    uint32_t device_id;              /* primary (lowest) NPU device ID */
+    uint32_t device_count;           /* 1..PANDORA_RUNTIME_MAX_DEVICES */
+    uint32_t device_ids[PANDORA_RUNTIME_MAX_DEVICES]; /* ascending; first device_count are valid */
+    uint32_t rpc_control_latency_us;
+    uint32_t rpc_polling_time_us;
+    uint32_t reserved;
+} pandora_runtime_status_v7_t;
+
 /* NULL config means PANDORA_RUNTIME_CONFIG_INIT. *out must be NULL on entry. */
 PANDORA_RUNTIME_API int pandora_runtime_create(const pandora_runtime_config_t *config,
                                                pandora_runtime_t **out);
@@ -174,6 +242,11 @@ PANDORA_RUNTIME_API int pandora_runtime_create_v6(const pandora_runtime_config_v
                                                   pandora_runtime_t **out);
 PANDORA_RUNTIME_API int pandora_runtime_get_status_v6(const pandora_runtime_t *runtime,
                                                       pandora_runtime_status_v6_t *out);
+/* ABI 7 entry points (compatible with handles created by v5/v6/v7). */
+PANDORA_RUNTIME_API int pandora_runtime_create_v7(const pandora_runtime_config_v7_t *config,
+                                                  pandora_runtime_t **out);
+PANDORA_RUNTIME_API int pandora_runtime_get_status_v7(const pandora_runtime_t *runtime,
+                                                      pandora_runtime_status_v7_t *out);
 /* Releases the caller's reference and sets *runtime to NULL. NULL or *runtime == NULL is OK,
  * so calling it twice is safe. Models created with this Runtime stay valid. */
 PANDORA_RUNTIME_API int pandora_runtime_destroy(pandora_runtime_t **runtime);

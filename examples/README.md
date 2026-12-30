@@ -1,128 +1,131 @@
 # Examples
 
+Runnable Python examples for Audio8-ASR-Infinite on the PNPU backend.
+
 ## Overview
 
-| Example | What it shows |
-| --- | --- |
-| [python/transcribe_file.py](python/transcribe_file.py) | Complete file transcription. Final transcript text. |
-| [python/transcribe_hotwords.py](python/transcribe_hotwords.py) | Request-specific recognition hints. Final transcript. |
-| [python/transcribe_file_stream.py](python/transcribe_file_stream.py) | Incremental updates from a complete file. Text updates and final transcript. |
-| [python/transcribe_pcm.py](python/transcribe_pcm.py) | Floating PCM with source sample rate. Final transcript text. |
-| [python/transcribe_realtime.py](python/transcribe_realtime.py) | Continuous PCM and explicit EOF. Text updates and final transcript. |
-| [c/transcribe_pcm.c](c/transcribe_pcm.c) | Transcribe PCM with the C ABI. Transcript on stdout and individual TOKEN IDs on stderr; exit 0 after release. |
+| Example | Language | What it demonstrates |
+| --- | --- | --- |
+| `examples/python/transcribe_file.py` | Python | Transcribe a local audio file (`160` ms default, or `80` ms) |
+| `examples/python/transcribe_clock_switch.py` | Python | Zero-reload dynamic `clock_ms` switching (`160` ms and `80` ms) on one loaded model |
+| `examples/python/transcribe_file_stream.py` | Python | Stream incremental text updates from a complete file |
+| `examples/python/transcribe_hotwords.py` | Python | Transcribe with decode-time hotword hints |
+| `examples/python/transcribe_pcm.py` | Python | Transcribe a float32 PCM array with explicit sample rate |
+| `examples/python/transcribe_realtime.py` | Python | Live chunked PCM streaming via `create_stream()` |
 
 ## Before you run
 
 Complete [Install](../README.md#1-install) and [Get the model](../README.md#2-get-the-model). Run every command from the Demo root in the activated environment. Stop the Web Demo first; examples and the Web Demo share the NPU.
 
-The Python examples default to `models` and use the bundled English sample. For 80ms, follow the [80ms download instructions](../docs/MODEL_SETUP.md#80ms) and set the script's `MODEL_DIR` to `models/audio8-80ms`. For Chinese audio, omit `language` in complete transcription or pass `language="zh"` explicitly. Streaming examples need an explicit language.
+### Supported languages (`--language`)
+
+Audio8-ASR-Infinite does not support automatic language detection (`--language auto` is not supported).
+
+| `--language` value | Meaning |
+| --- | --- |
+| `zh` | Chinese |
+| `en` | English |
 
 ## Python examples
 
-### transcribe_file.py
-
-Transcribe a complete file.
+### Transcribe a file
 
 ```bash
-python examples/python/transcribe_file.py
+python examples/python/transcribe_file.py \
+  --model-file models/targets/pnpu/Audio8-ASR-Infinite-Q4_K_M.pnpu \
+  --mmproj-file models/targets/pnpu/mmproj-Audio8-ASR-Infinite-Q8_0.pnpu \
+  --audio examples/audio/speech.wav \
+  --language en
 ```
 
-Output (excerpt):
+Output:
 
 ```text
-Welcome to this speech recognition demo.
+Welcome to the speech recognition. I'm the quick round. Fox jumps over the lazy dog. You can play this sample again, or select a different recording.
 ```
 
-<a id="hotword-transcription"></a>
+Pass `--clock-ms 80` to run the same script at the 80 ms audio clock.
 
-### transcribe_hotwords.py
-
-Use request-specific recognition hints. The example reads the first 30 seconds of the supplied WAV.
+### Dynamic clock switching (`160` ms and `80` ms)
 
 ```bash
-python examples/python/transcribe_hotwords.py
+python examples/python/transcribe_clock_switch.py \
+  --model-file models/targets/pnpu/Audio8-ASR-Infinite-Q4_K_M.pnpu \
+  --mmproj-file models/targets/pnpu/mmproj-Audio8-ASR-Infinite-Q8_0.pnpu \
+  --audio examples/audio/speech.wav \
+  --language en
 ```
 
-Output (excerpt):
+Output:
 
 ```text
-Welcome to this speech recognition demo.
+[160 ms] Welcome to the speech recognition. I'm the quick round. Fox jumps over the lazy dog. You can play this sample again, or select a different recording.
+[80 ms] Welcome to this speech recognition, the quick round. Fox jumps over the lazy dog. You can play this sample again, or select a different recording.
+[160 ms] Welcome to the speech recognition. I'm the quick round. Fox jumps over the lazy dog. You can play this sample again, or select a different recording.
 ```
 
-### transcribe_file_stream.py
-
-Transcribe a file and read incremental text before the final result.
+### Stream updates from a file
 
 ```bash
-python examples/python/transcribe_file_stream.py
+python examples/python/transcribe_file_stream.py \
+  --model-file models/targets/pnpu/Audio8-ASR-Infinite-Q4_K_M.pnpu \
+  --mmproj-file models/targets/pnpu/mmproj-Audio8-ASR-Infinite-Q8_0.pnpu \
+  --audio examples/audio/speech.wav \
+  --language en
 ```
 
-Output (excerpt):
+Output:
 
 ```text
-Welcome to this speech recognition demo.
-…
+Welcome to this speech recognition. I'm Mo. The quick round. Fox jumps over the lazy dog. You can play this sample again or select a different recording.
+Final transcript: Welcome to this speech recognition. I'm Mo. The quick round. Fox jumps over the lazy dog. You can play this sample again or select a different recording.
 ```
 
-### transcribe_pcm.py
-
-Transcribe a floating-point PCM array decoded from the supplied WAV.
+### Transcribe with hotwords
 
 ```bash
-python examples/python/transcribe_pcm.py
+python examples/python/transcribe_hotwords.py \
+  --model-file models/targets/pnpu/Audio8-ASR-Infinite-Q4_K_M.pnpu \
+  --mmproj-file models/targets/pnpu/mmproj-Audio8-ASR-Infinite-Q8_0.pnpu \
+  --audio examples/audio/speech.wav \
+  --language en
 ```
 
-Output (excerpt):
+Output:
 
 ```text
-Welcome to this speech recognition demo.
+Welcome to the speech recognition. I'm the quick brown fox jumps over the lazy dog. You can play this sample again, or select a different recording.
 ```
 
-### transcribe_realtime.py
-
-Feed continuous PCM in chunks and flush at EOF.
+### Transcribe float32 PCM
 
 ```bash
-python examples/python/transcribe_realtime.py
+python examples/python/transcribe_pcm.py \
+  --model-file models/targets/pnpu/Audio8-ASR-Infinite-Q4_K_M.pnpu \
+  --mmproj-file models/targets/pnpu/mmproj-Audio8-ASR-Infinite-Q8_0.pnpu \
+  --audio examples/audio/speech.wav \
+  --language en
 ```
 
-Output (excerpt):
+Output:
 
 ```text
-Welcome to this speech recognition demo.
-…
+Welcome to the speech recognition. I'm the quick round. Fox jumps over the lazy dog. You can play this sample again, or select a different recording.
 ```
 
-<a id="public-c-inference"></a>
-
-## C example
-
-### transcribe_pcm.c
-
-Run from the Demo root. The commands convert the sample to mono 16 kHz float32 PCM.
-The example prints the transcript to standard output and token IDs to standard error.
-
-Build against the headers and prebuilt library in `sdk/`:
+### Live chunked streaming
 
 ```bash
-mkdir -p .c-example
-ffmpeg -y -i examples/audio/speech.wav -f f32le -acodec pcm_f32le -ar 16000 -ac 1 .c-example/audio8-input.f32
-runtime_dir=$(python -c "import pathlib,pandora_runtime; print(pathlib.Path(pandora_runtime.__file__).parent)")
-cc -std=c99 -Wall -Wextra -Werror -I sdk/include examples/c/transcribe_pcm.c \
-  -L sdk/lib -L"$runtime_dir" -Wl,--no-as-needed -l:libpandora_runtime.so.5 -Wl,--as-needed -Wl,-rpath,"$runtime_dir" \
-  -laudio8_asr -Wl,-rpath,"$PWD/sdk/lib" -o .c-example/audio8-c-example
-.c-example/audio8-c-example models .c-example/audio8-input.f32 160 en
+python examples/python/transcribe_realtime.py \
+  --model-file models/targets/pnpu/Audio8-ASR-Infinite-Q4_K_M.pnpu \
+  --mmproj-file models/targets/pnpu/mmproj-Audio8-ASR-Infinite-Q8_0.pnpu \
+  --audio examples/audio/speech.wav \
+  --language en
 ```
 
-Output (excerpt)
+Output:
 
 ```text
-TRANSCRIPT
-Welcome to this speech recognition demo.
+Welcome to this speech recognition. I'm Mo. The quick round. Fox jumps over the lazy dog. You can play this sample again or select a different
+Final transcript: Welcome to this speech recognition. I'm Mo. The quick round. Fox jumps over the lazy dog. You can play this sample again or select a different recording.
 ```
-
-See the [C ABI](../docs/C_ABI.md) for ownership and error handling.
-
-## Reference
-
-See the [Python API](../sdk/PYTHON_API.md) for streaming cleanup, [hotwords](../sdk/PYTHON_API.md#hotwords) for hint tuning and the [Runtime reference](../sdk/RUNTIME_API.md) for hardware settings.

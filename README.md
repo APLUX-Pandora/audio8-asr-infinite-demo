@@ -1,11 +1,11 @@
 # Audio8-ASR-Infinite
 
 <p align="center">
-  <a href="https://huggingface.co/APLUX-Pandora/Audio8-ASR-Infinite-160ms"><img src="https://img.shields.io/badge/Hugging%20Face-AUDIO8--ASR--INFINITE-E3B800?style=for-the-badge&amp;logo=huggingface&amp;logoColor=FFD21E&amp;labelColor=555555" alt="Hugging Face: Audio8-ASR-Infinite"></a>
+  <a href="https://huggingface.co/APLUX-Pandora/Audio8-ASR-Infinite"><img src="https://img.shields.io/badge/Hugging%20Face-AUDIO8--ASR--INFINITE-E3B800?style=for-the-badge&amp;logo=huggingface&amp;logoColor=FFD21E&amp;labelColor=555555" alt="Hugging Face: Audio8-ASR-Infinite"></a>
   <a href="https://github.com/APLUX-Pandora/audio8-asr-infinite-demo"><img src="https://img.shields.io/badge/GitHub-AUDIO8--ASR--INFINITE-000000?style=for-the-badge&amp;logo=github&amp;logoColor=white&amp;labelColor=555555" alt="GitHub: Audio8-ASR-Infinite"></a>
 </p>
 
-Streaming Chinese and English speech recognition on the device NPU, with file, PCM and continuous-input transcription.
+Streaming Chinese and English speech recognition on the device NPU via the PNPU backend, with file, PCM, continuous-input transcription, and zero-reload 160 ms / 80 ms clock switching.
 
 Based on [Audio8-ASR-Infinite](https://huggingface.co/Edge0/Audio8-ASR-Infinite).
 
@@ -13,7 +13,7 @@ Based on [Audio8-ASR-Infinite](https://huggingface.co/Edge0/Audio8-ASR-Infinite)
 
 https://github.com/user-attachments/assets/dc29eef2-4006-4929-9297-0d0702a7ea53
 
-Recording includes Lorna Mitchell’s FOSDEM talk, [CC BY 2.0 BE](https://creativecommons.org/licenses/by/2.0/be/), trimmed and transcoded with live transcription. [Source, license and changes](docs/MEDIA_ATTRIBUTION.md).
+Recording includes Lorna Mitchell's FOSDEM talk, [CC BY 2.0 BE](https://creativecommons.org/licenses/by/2.0/be/), trimmed and transcoded with live transcription. [Source, license and changes](docs/MEDIA_ATTRIBUTION.md).
 
 ## 1. Install
 
@@ -28,7 +28,7 @@ cd audio8-asr-infinite-demo
 
 If LMS is missing on Aidlux, install it with `sudo aid-pkg install aidlms-sdk` before checking activation.
 
-Use a compatible Linux device with Aidlux LMS and the required drivers, DSP firmware and BSP/FastRPC support. The SDK includes its QNN runtime libraries; no separate QNN installation or path configuration is required.
+Use a compatible Linux device with Aidlux LMS and the required drivers, DSP firmware and BSP/FastRPC support. The SDK bundles its PNPU runtime libraries; no separate runtime installation or path configuration is required.
 
 Check the activation:
 
@@ -58,19 +58,23 @@ This installs the SDK, the Web Demo and the Hugging Face CLI. To use only the SD
 
 ## 2. Get the model
 
-Download the shared files and one device target. The commands below use QCS8550; for another device, use the folder in the [targets table](docs/MODEL_SETUP.md#targets). The default is 160 ms; see [80 ms setup](docs/MODEL_SETUP.md#80ms) for the other profile.
+A single encrypted `.pnpu` model pair works across all supported devices and supports both **160 ms** (default) and **80 ms** clocks without reloading. See [Model setup](docs/MODEL_SETUP.md) for all targets and variants.
 
 For a private model, run `hf auth login` first.
 
 ```bash
-hf download APLUX-Pandora/Audio8-ASR-Infinite-160ms --local-dir models --exclude "targets/*" --exclude "media/*" --exclude README.md --exclude .gitattributes
-hf download APLUX-Pandora/Audio8-ASR-Infinite-160ms --local-dir models --include "targets/qcs8550_qnn248/*"
+hf download APLUX-Pandora/Audio8-ASR-Infinite --local-dir models \
+  --include "targets/pnpu/Audio8-ASR-Infinite-Q4_K_M.pnpu" \
+  --include "targets/pnpu/mmproj-Audio8-ASR-Infinite-Q8_0.pnpu"
 ```
 
 ## 3. Run the Web Demo
 
 ```bash
-bash demo/run.sh --port 8765
+bash demo/run.sh \
+  --model-file models/targets/pnpu/Audio8-ASR-Infinite-Q4_K_M.pnpu \
+  --mmproj-file models/targets/pnpu/mmproj-Audio8-ASR-Infinite-Q8_0.pnpu \
+  --port 8765
 ```
 
 Open `http://<device-ip>:8765/`. The 10-minute English FOSDEM lecture **Beyond the README** is selected by default.
@@ -85,7 +89,10 @@ In the same environment, from the Demo root:
 ```python
 from pandora_audio8_asr_infinite import ASRModel
 
-with ASRModel.from_pretrained("models") as model:
+with ASRModel.from_pretrained(
+    "models/targets/pnpu/Audio8-ASR-Infinite-Q4_K_M.pnpu",
+    mmproj_file="models/targets/pnpu/mmproj-Audio8-ASR-Infinite-Q8_0.pnpu",
+) as model:
     result = model.transcribe("examples/audio/speech.wav", language="en")
     print(result.text, result.finish_reason)
 ```
@@ -97,14 +104,10 @@ More in the [Python API](sdk/PYTHON_API.md) and [examples](examples/README.md).
 - [Model setup](docs/MODEL_SETUP.md): device requirements, targets, download and folder layout
 - [Python API](sdk/PYTHON_API.md): every public class, method and parameter
 - [C ABI](docs/C_ABI.md): native integration
-- [Examples](examples/README.md): runnable Python and C examples
+- [Examples](examples/README.md): runnable Python examples
 - [SDK](sdk/README.md): package contents and SDK-only installation
 - [Runtime](sdk/RUNTIME_API.md): hardware configuration and ownership
-- [QNN execution](sdk/QNN_EXECUTION.md): runtime dependencies
-- [Model package](docs/MODEL_PACKAGE.md): package layout and resource roles
 - [Specialist options](docs/ASR_SPECIALIST_OPTIONS.md): advanced recognition parameters and full signatures
-- [SDK diagnostics](docs/SDK_DIAGNOSTICS.md): model metadata and resource inspection
-- [Model migration](docs/REAL_MODEL_MIGRATION.md): moving to the delivered model package layout
 - [Media attribution](docs/MEDIA_ATTRIBUTION.md): lecture and recording sources and licenses
 
 ## License

@@ -1,16 +1,11 @@
-Audio8-ASR-Infinite
-==================
+Audio8-ASR-Infinite Demo & SDK
+Copyright (c) APLUX-Pandora
 
-APLUX-authored application, example and web demo code is distributed under Apache 2.0.
-The prebuilt native SDK has separate terms for proprietary contributions.
-See LICENSING.md and the license texts in LICENSES/ and sdk/lib/.
+This product includes third-party software components:
+- llama.cpp / ggml (MIT License) — see LICENSES/llama-cpp-MIT.txt
+- Silero VAD v5 (MIT License, bundled for Web Demo silence gate) — see LICENSES/Silero-VAD-MIT.txt
+- nlohmann/json (MIT License, included in sdk/lib/libaudio8_asr.so) — see THIRD_PARTY_NOTICES.txt
+- Edge0 Audio8-ASR-Infinite audio worklet (Apache-2.0, modified in demo/static/pcm-worklet.js) — see THIRD_PARTY_NOTICES.txt and LICENSES/Apache-2.0.txt
+- Audio8-ASR-Infinite upstream model — see https://huggingface.co/Edge0/Audio8-ASR-Infinite
 
-Third-party components and media retain their applicable terms. See
-THIRD_PARTY_NOTICES.txt for the Edge0 audio worklet, Qualcomm QNN runtime, SDK libraries and
-media credits.
-The native SDK statically links OpenSSL 3.0.2-0ubuntu1.30 (libcrypto),
-licensed under Apache-2.0. See LICENSES/Apache-2.0.txt for the full license
-and LICENSES/OpenSSL-copyright.txt for the original attribution.
-The model files are downloaded separately. See docs/MODEL_SETUP.md for setup
-and the model download for the terms that apply to its weights, tensors and
-other components.
+See THIRD_PARTY_NOTICES.txt for full third-party copyright and license notices.

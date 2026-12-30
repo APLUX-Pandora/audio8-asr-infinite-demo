@@ -54,8 +54,6 @@ class SileroGate:
         self.frames = deque()            # (samples, is_speech) waiting for their look-ahead
         self.speech_on = False
         self.last_speech = -10 ** 9       # index of the newest speech frame (for speech_recent)
-        self.recent = deque(maxlen=int(round(2.0 * SR / FRAME)))   # speech flags of the last 2 s (segment())
-        self.seg_start, self.silence_run = None, 10 ** 9
         self.speech_idx = deque()        # indices of speech frames (pruned as frames are released)
         self.n_in = self.n_out = 0       # frames seen / released
         self.n_gated = 0                 # released frames replaced by zeros
@@ -117,12 +115,6 @@ class SileroGate:
             self.prob, s = self._vad(f)
             if s:
                 self.speech_idx.append(self.n_in); self.last_speech = self.n_in
-                if self.silence_run >= int(round(0.5 * SR / FRAME)):              # >= 0.5 s without speech: new segment
-                    self.seg_start = self.n_in
-                self.silence_run = 0
-            else:
-                self.silence_run += 1
-            self.recent.append(s)
             self.frames.append((f, s))
             self.n_in += 1
         out = self._release(False)
@@ -139,12 +131,6 @@ class SileroGate:
     def speech_recent(self, window_s=1.0):
         """Silero heard speech within the last window_s of input (independent of the gate state / enabled)."""
         return self.n_in - 1 - self.last_speech < window_s * SR / FRAME
-
-    def segment(self):
-        """(active, onset_s): active = at least 1 s of speech within the last 2 s (debounce); onset_s = start of the current
-        speech segment (first speech frame after >= 0.5 s without speech), seconds of input audio."""
-        active = sum(self.recent) * FRAME / SR >= 1.0
-        return active, (None if self.seg_start is None else round(self.seg_start * FRAME / SR, 3))
 
     def stats(self):
         return {"speech_prob": round(self.prob, 3), "speech": bool(self.speech_on), "opened": self.opened,

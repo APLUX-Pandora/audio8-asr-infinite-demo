@@ -13,9 +13,13 @@ from setuptools.errors import SetupError
 from wheel.bdist_wheel import bdist_wheel
 
 ROOT = Path(__file__).resolve().parent
-# PEP 517 may execute this script without adding the source directory to sys.path.
 sys.path.insert(0, str(ROOT))
-from _build_payload import check_native_licenses, check_shared_libraries, copy_native_licenses, runtime_payload
+from _build_payload import (
+    check_native_licenses,
+    check_shared_libraries,
+    copy_native_licenses,
+    pnpu_payload,
+)
 
 
 def check_release_version(version):
@@ -28,11 +32,14 @@ def check_release_version(version):
 
 def checked_runtime(library):
     check_native_licenses(ROOT / "lib")
-    runtime = ROOT / "lib/qnn248"
-    files, entries = runtime_payload(runtime)
-    allowed = {library, *(runtime / name for name in files)}
+    pnpu_dir = ROOT / "lib/pnpu"
+    pnpu_files = pnpu_payload(pnpu_dir)
+    allowed = {
+        library,
+        *(pnpu_dir / name for name in pnpu_files),
+    }
     check_shared_libraries((ROOT / "lib").rglob("*"), allowed)
-    return files, entries
+    return pnpu_files
 
 
 class SourceSDK(sdist):
@@ -55,25 +62,22 @@ class BuildSDK(build_py):
             raise SetupError("The packaged native library must be an AArch64 ELF")
         if hashlib.sha256(payload).hexdigest() != pairing["sha256"]:
             raise SetupError("Native library SHA256 does not match native-library.json; use the matched release")
-        runtime = ROOT / "lib/qnn248"
-        files, entries = checked_runtime(library)
-        for row in entries:
-            component = runtime / row["path"]
-            if component.stat().st_size != row["bytes"] or hashlib.sha256(component.read_bytes()).hexdigest() != row["sha256"]:
-                raise SetupError("Packaged QNN component mismatch: " + row["path"])
+        pnpu_dir = ROOT / "lib/pnpu"
+        pnpu_files = checked_runtime(library)
         target = Path(self.build_lib) / "pandora_audio8_asr_infinite" / "lib"
-        # Setuptools can reuse a build tree from before the shared Runtime migration.
         (target.parent / "runtime.py").unlink(missing_ok=True)
         super().run()
         target.mkdir(parents=True, exist_ok=True)
         shutil.copy2(library, target / library.name)
-        staged_runtime = target / "qnn248"
-        allowed = {target / library.name, *(staged_runtime / name for name in files)}
+        staged_pnpu = target / "pnpu"
+        staged_pnpu.mkdir(parents=True, exist_ok=True)
+        for name in sorted(pnpu_files):
+            shutil.copy2(pnpu_dir / name, staged_pnpu / name)
+        allowed = {
+            target / library.name,
+            *(staged_pnpu / name for name in pnpu_files),
+        }
         check_shared_libraries(target.parent.rglob("*"), allowed)
-        for name in sorted(files):
-            output = staged_runtime / name
-            output.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(runtime / name, output)
         copy_native_licenses(ROOT / "lib", target)
         shutil.copy2(ROOT / "native-library.json", Path(self.build_lib) / "pandora_audio8_asr_infinite" / "native-library.json")
 
@@ -85,7 +89,6 @@ class LinuxAArch64Wheel(bdist_wheel):
         self.plat_name = "linux_aarch64"
 
     def get_tag(self):
-        # ctypes uses a C ABI, not a CPython extension ABI. The payload is still platform-specific.
         return "py3", "none", "linux_aarch64"
 
 

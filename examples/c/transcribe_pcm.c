@@ -39,15 +39,15 @@ static int drain(a8_engine *engine, FILE *transcript) {
 }
 
 int main(int argc, char **argv) {
-    if (argc != 5 && argc != 6) {
-        fprintf(stderr, "Usage: %s MODEL_ROOT INPUT.f32 CLOCK_MS zh|en [TRANSCRIPT_FILE]\n", argv[0]);
+    if (argc != 6 && argc != 7) {
+        fprintf(stderr, "Usage: %s MODEL_FILE MMPROJ_FILE INPUT.f32 CLOCK_MS zh|en [TRANSCRIPT_FILE]\n", argv[0]);
         return 2;
     }
     char *end = NULL;
     errno = 0;
-    long clock = strtol(argv[3], &end, 10);
-    if (errno || !argv[3][0] || *end || (clock != 80 && clock != 160) ||
-        (strcmp(argv[4], "zh") && strcmp(argv[4], "en"))) {
+    long clock = strtol(argv[4], &end, 10);
+    if (errno || !argv[4][0] || *end || (clock != 80 && clock != 160) ||
+        (strcmp(argv[5], "zh") && strcmp(argv[5], "en"))) {
         fprintf(stderr, "CLOCK_MS must be 80 or 160 and language zh or en\n");
         return 2;
     }
@@ -56,7 +56,7 @@ int main(int argc, char **argv) {
         fprintf(stderr, "This example requires little-endian IEEE float32\n");
         return 2;
     }
-    FILE *input = fopen(argv[2], "rb");
+    FILE *input = fopen(argv[3], "rb");
     if (!input) { perror("input"); return 2; }
     if (fseek(input, 0, SEEK_END) != 0) { fclose(input); return 2; }
     long bytes = ftell(input);
@@ -73,21 +73,20 @@ int main(int argc, char **argv) {
         fclose(input);
         return 2;
     }
-    FILE *transcript = argc == 6 ? fopen(argv[5], "wb") : stdout;
+    FILE *transcript = argc == 7 ? fopen(argv[6], "wb") : stdout;
     if (transcript == NULL) { perror("transcript file"); fclose(input); return 2; }
     a8_options options;
     a8_default_options(&options);
     options.clock_ms = (int)clock;
-    options.lang = strcmp(argv[4], "en") == 0 ? A8_LANG_EN : A8_LANG_ZH;
+    options.lang = strcmp(argv[5], "en") == 0 ? A8_LANG_EN : A8_LANG_ZH;
     a8_engine *engine = NULL;
     int result = 1;
-    engine = a8_create(argv[1], &options);
-    if (engine == NULL) {
+    if (a8_create_pnpu_with_runtime(argv[1], argv[2], &options, NULL, &engine) < 0) {
         fprintf(stderr, "%s\n", a8_create_error());
         goto done;
     }
     if (interrupted) goto done;
-    if (a8_begin_request(engine, options.lang, 0) < 0) goto failed;
+    if (a8_begin_request_clock(engine, options.lang, 0, (int)clock) < 0) goto failed;
     if (transcript == stdout) printf("TRANSCRIPT\n");
     float pcm[3200];
     size_t samples;
@@ -110,7 +109,6 @@ int main(int argc, char **argv) {
 failed:
     fprintf(stderr, "%s\n", a8_last_error(engine));
 done:
-    /* All synchronous calls have returned before releasing their owners. */
     if (a8_destroy_owned(&engine) < 0) result = 1;
     if (transcript != stdout && fclose(transcript) != 0) result = 1;
     fclose(input);

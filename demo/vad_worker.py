@@ -11,7 +11,6 @@ class OwnedSileroGate:
         self._gate = gate
         self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="audio8-vad")
         self._closed = False
-        self._segment_snapshot = None
         self._stats_snapshot = None
 
     def _check_process(self):
@@ -33,10 +32,9 @@ class OwnedSileroGate:
             try:
                 result = getattr(self._gate, method)(*args, **kwargs)
             except BaseException:
-                self._segment_snapshot = self._stats_snapshot = None
+                self._stats_snapshot = None
                 raise
             if method in ('process', 'flush', 'reset', 'configure'):
-                self._segment_snapshot = self._gate.segment()
                 self._stats_snapshot = self._gate.stats()
             return result
         return self._invoke(call)
@@ -55,16 +53,6 @@ class OwnedSileroGate:
     def flush(self): return self._call('flush')
     def configure(self, *args, **kwargs): return self._call('configure', *args, **kwargs)
     def reset(self): return self._call('reset')
-    def segment(self):
-        # A process call has already joined the owned worker. Read its immutable
-        # state snapshot without another cross-thread round trip per audio chunk.
-        self._check_process()
-        with self._lock:
-            if self._closed:
-                raise RuntimeError('VAD worker is closed')
-            if self._segment_snapshot is None:
-                return self._call('segment')
-            return self._segment_snapshot
     def stats(self):
         self._check_process()
         with self._lock:
