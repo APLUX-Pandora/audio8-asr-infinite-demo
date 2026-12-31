@@ -1,6 +1,6 @@
 {
-  "version": "2.0.0",
+  "version": "2.0.1",
   "filename": "libaudio8_asr.so",
-  "sha256": "62865a09b0301a7a42be62a3e2fdd9dd66899c4590db68d210b544468ec0c9d2",
+  "sha256": "178f0fd11efa95b5fb43f36451230e5e36b4c76db60df6fcad29350dba00173d",
   "platform": "linux_aarch64"
 }
